@@ -1,38 +1,71 @@
-name: import-ecommerce-skills
+name: sync-external-skills
 
 on:
   push:
+    branches:
+      - main
     paths:
       - ".github/workflows/import-skills.yml"
+  schedule:
+    # 每周一 04:00（北京时间）自动检查上游更新
+    - cron: "0 20 * * 0"
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: sync-external-skills
+  cancel-in-progress: false
+
 jobs:
-  import:
+  sync:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Fetch upstream
+      - name: Sync upstream skill repos
+        shell: bash
         run: |
           set -e
-          curl -sSL -o up.tar.gz https://codeload.github.com/nexscope-ai/eCommerce-Skills/tar.gz/refs/heads/main
-          rm -rf eCommerce-Skills
-          mkdir -p eCommerce-Skills
-          tar -xzf up.tar.gz -C eCommerce-Skills --strip-components=1
-          echo "skill dirs: $(find eCommerce-Skills -maxdepth 1 -mindepth 1 -type d | wc -l)"
-          echo "md files: $(find eCommerce-Skills -name '*.md' | wc -l)"
-
-      - name: Commit into repo
-        run: |
           git config user.name "skills-importer"
           git config user.email "actions@users.noreply.github.com"
-          git add -A eCommerce-Skills
-          if git diff --cached --quiet; then
-            echo "nothing to commit"
-          else
-            git commit -m "chore: import eCommerce-Skills from nexscope-ai (MIT)"
-            git push
-          fi
+
+          sync() {
+            src="$1"; dir="$2"
+            echo "=================================================="
+            echo "syncing $src  ->  $dir"
+            curl -sSL -o /tmp/up.tar.gz "https://codeload.github.com/$src/tar.gz/refs/heads/main"
+            rm -rf "$dir"
+            mkdir -p "$dir"
+            tar -xzf /tmp/up.tar.gz -C "$dir" --strip-components=1
+            echo "files: $(find "$dir" -type f | wc -l)  size: $(du -sh "$dir" | cut -f1)"
+            git add -A "$dir"
+            if git diff --cached --quiet; then
+              echo "  -> no changes"
+              return 0
+            fi
+            git commit -m "chore(sync): $src -> $dir"
+            if ! git push; then
+              echo "  -> push rejected, rebasing and retrying"
+              git pull --rebase --autostash origin main
+              git push
+            fi
+            echo "  -> pushed"
+          }
+
+          sync "nexscope-ai/eCommerce-Skills" "eCommerce-Skills"
+          sync "AJbeckliy/detail-flow-V2-Ajie" "detail-flow-V2-Ajie"
+
+      - name: Summary
+        if: always()
+        run: |
+          echo "### Sync finished" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| directory | files |" >> $GITHUB_STEP_SUMMARY
+          echo "|---|---|" >> $GITHUB_STEP_SUMMARY
+          for d in eCommerce-Skills detail-flow-V2-Ajie; do
+            echo "| $d | $(find "$d" -type f 2>/dev/null | wc -l) |" >> $GITHUB_STEP_SUMMARY
+          done
