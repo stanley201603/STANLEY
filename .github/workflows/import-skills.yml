@@ -1,0 +1,38 @@
+name: import-ecommerce-skills
+
+on:
+  push:
+    paths:
+      - ".github/workflows/import-skills.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch upstream
+        run: |
+          set -e
+          curl -sSL -o up.tar.gz https://codeload.github.com/nexscope-ai/eCommerce-Skills/tar.gz/refs/heads/main
+          rm -rf eCommerce-Skills
+          mkdir -p eCommerce-Skills
+          tar -xzf up.tar.gz -C eCommerce-Skills --strip-components=1
+          echo "skill dirs: $(find eCommerce-Skills -maxdepth 1 -mindepth 1 -type d | wc -l)"
+          echo "md files: $(find eCommerce-Skills -name '*.md' | wc -l)"
+
+      - name: Commit into repo
+        run: |
+          git config user.name "skills-importer"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A eCommerce-Skills
+          if git diff --cached --quiet; then
+            echo "nothing to commit"
+          else
+            git commit -m "chore: import eCommerce-Skills from nexscope-ai (MIT)"
+            git push
+          fi
