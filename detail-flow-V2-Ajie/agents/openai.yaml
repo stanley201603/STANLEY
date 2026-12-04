@@ -1,0 +1,4 @@
+interface:
+  display_name: "DetailFlow · 星幕 / API"
+  short_description: "Agent planning, selected-backend execution, and Agent review."
+  default_prompt: "Use $detail-flow to plan my ecommerce page images, execute approved prompts through the chosen Starcanvas or API backend, then review the returned originals."
